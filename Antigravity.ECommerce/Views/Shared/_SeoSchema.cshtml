@@ -138,12 +138,21 @@
         availability = "https://schema.org/OutOfStock";
     }
 
+    // Giá hiển thị trên Google Rich Results: lấy Giá chưa VAT (OldPrice), đồng bộ với Detail.cshtml
+    decimal priceBeforeVat = product.OldPrice;
+    decimal priceAfterVat = product.Price;
+    if (priceBeforeVat <= 0 && priceAfterVat > 0)
+    {
+        priceBeforeVat = Math.Round(priceAfterVat / 1.08m, MidpointRounding.AwayFromZero);
+    }
+    decimal schemaPrice = priceBeforeVat > 0 ? priceBeforeVat : (priceAfterVat > 0 ? priceAfterVat : 0m);
+
     var offer = new Dictionary<string, object?>
     {
         ["@type"] = "Offer",
         ["url"] = baseUrl + Context.Request.Path,
         ["priceCurrency"] = shippingCurrency,
-        ["price"] = product.Price > 0 ? product.Price : 0m,
+        ["price"] = schemaPrice,
         ["availability"] = availability,
         ["shippingDetails"] = new Dictionary<string, object?>
         {
