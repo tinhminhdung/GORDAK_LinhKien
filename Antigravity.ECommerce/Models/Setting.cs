@@ -25,6 +25,7 @@ namespace Antigravity.ECommerce.Models
         public string? SeoKeywords { get; set; } // SEO Keywords
         public string Logo { get; set; } = string.Empty;
         public string Favicon { get; set; } = string.Empty;
+        public string OgImage { get; set; } = string.Empty;
         
         // Contact
         public string Hotline { get; set; } = string.Empty;

@@ -37,6 +37,7 @@ namespace Antigravity.ECommerce.Services
                 SeoKeywords = dict.GetValueOrDefault("SeoKeywords", ""),
                 Logo = dict.GetValueOrDefault("Logo", ""),
                 Favicon = dict.GetValueOrDefault("Favicon", ""),
+                OgImage = dict.GetValueOrDefault("OgImage", ""),
                 Hotline = dict.GetValueOrDefault("Hotline", ""),
                 Email = dict.GetValueOrDefault("Email", ""),
                 Address = dict.GetValueOrDefault("Address", ""),
@@ -127,6 +128,7 @@ namespace Antigravity.ECommerce.Services
             FSetting.UpdateValue("SeoKeywords", model.SeoKeywords ?? "", updatedBy);
             FSetting.UpdateValue("Logo", model.Logo ?? "", updatedBy);
             FSetting.UpdateValue("Favicon", model.Favicon ?? "", updatedBy);
+            FSetting.UpdateValue("OgImage", model.OgImage ?? "", updatedBy);
             FSetting.UpdateValue("Hotline", model.Hotline ?? "", updatedBy);
             FSetting.UpdateValue("Email", model.Email ?? "", updatedBy);
             FSetting.UpdateValue("Address", model.Address ?? "", updatedBy);

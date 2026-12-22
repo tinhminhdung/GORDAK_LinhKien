@@ -1,4 +1,4 @@
-﻿@model Antigravity.ECommerce.Models.GlobalSettingsViewModel
+@model Antigravity.ECommerce.Models.GlobalSettingsViewModel
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Cấu hình hệ thống";
@@ -86,6 +86,20 @@
                                         </div>
                                         <div class="mt-3 preview-image-container p-2 border rounded-3 bg-light d-flex align-items-center justify-content-center" style="height: 120px; border-style: dashed !important;">
                                             <img id="imgFavicon" src="@(string.IsNullOrEmpty(Model.Favicon) ? "/favicon.ico" : Model.Favicon)" class="img-fluid rounded-2" style="max-height: 48px; width: 48px; object-fit: contain;">
+                                        </div>
+                                    </div>
+                                    <div class="col-md-12">
+                                        <label class="form-label fw-semibold">Ảnh chia sẻ mạng xã hội (Zalo / Facebook)</label>
+                                        <div class="input-group shadow-sm">
+                                            <span class="input-group-text bg-light border-end-0"><i class="fas fa-share-alt text-success"></i></span>
+                                            <input type="text" asp-for="OgImage" id="txtOgImage" class="form-control border-start-0" placeholder="Để trống sẽ tự lấy Logo Website căn giữa 1200×630">
+                                            <button type="button" class="btn btn-soft-info" onclick="openFileManager('txtOgImage')">
+                                                <i class="fas fa-folder-open me-1"></i> Chọn ảnh
+                                            </button>
+                                        </div>
+                                        <div class="small text-muted mt-1">Kích thước chuẩn <strong>1200 × 630 px</strong> (JPG/PNG). Để trống hệ thống sẽ tự lấy Logo Website căn giữa trên nền trắng.</div>
+                                        <div class="mt-2 preview-image-container p-2 border rounded-3 bg-light d-flex align-items-center justify-content-center" style="height: 120px; border-style: dashed !important;">
+                                            <img id="imgOgImage" src="@(string.IsNullOrEmpty(Model.OgImage) ? "/og-image.png" : Model.OgImage)" class="img-fluid rounded-2" style="max-height: 100px; object-fit: contain;">
                                         </div>
                                     </div>
                                     <div class="col-md-12">
@@ -958,7 +972,7 @@
                     document.getElementById(currentInputId).value = url;
                     
                     // Update preview if exists
-                    const previewId = currentInputId === 'txtLogo' ? 'imgLogo' : (currentInputId === 'txtFavicon' ? 'imgFavicon' : '');
+                    const previewId = currentInputId === 'txtLogo' ? 'imgLogo' : (currentInputId === 'txtFavicon' ? 'imgFavicon' : (currentInputId === 'txtOgImage' ? 'imgOgImage' : ''));
                     if (previewId) {
                         document.getElementById(previewId).src = url;
                     }
