@@ -1,4 +1,5 @@
 @using Antigravity.ECommerce.Services
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     var settings = SSetting.GetViewModel();
 
@@ -15,7 +16,11 @@
     var title = FirstNonEmpty(ViewData["Title"], settings.SiteTitle);
     var description = FirstNonEmpty(ViewData["Description"], settings.MetaDescription, settings.SiteDescription);
     var keywords = FirstNonEmpty(ViewData["Keywords"], settings.SeoKeywords);
-    var rawImage = FirstNonEmpty(ViewData["Image"], settings.Logo);
+    // Ưu tiên ảnh chia sẻ Zalo/Facebook: ViewData["Image"] -> Setting "OgImage" -> appsettings SeoSettings:DefaultOgImage -> Logo
+    var settingOgImage = SSetting.GetValue("OgImage");
+    var configOgImage = Configuration["SeoSettings:DefaultOgImage"];
+    var rawImage = FirstNonEmpty(ViewData["Image"], settingOgImage, configOgImage, settings.Logo);
+    bool isCustomDefaultOg = string.IsNullOrWhiteSpace(ViewData["Image"]?.ToString()) && (!string.IsNullOrWhiteSpace(settingOgImage) || !string.IsNullOrWhiteSpace(configOgImage));
     var image = !string.IsNullOrEmpty(rawImage)
         ? (rawImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || rawImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             ? rawImage
@@ -52,6 +57,12 @@
 @if (!string.IsNullOrEmpty(image))
 {
     <meta property="og:image" content="@image">
+    <meta property="og:image:alt" content="@title">
+    if (isCustomDefaultOg)
+    {
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+    }
 }
 
 <!-- Twitter -->
