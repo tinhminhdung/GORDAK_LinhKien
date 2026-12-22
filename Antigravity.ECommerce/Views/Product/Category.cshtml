@@ -2,7 +2,9 @@
 @{
     Layout = "_MainLayout";
     var category = ViewBag.Category as Antigravity.ECommerce.Models.Category;
-    ViewData["Title"] = category != null ? category.Name : (ViewBag.Keyword != null ? "Tìm kiếm: " + ViewBag.Keyword : "Tất cả sản phẩm");
+    ViewData["Title"] = category != null
+        ? (!string.IsNullOrWhiteSpace(category.SeoTitle) ? category.SeoTitle : category.Name)
+        : (ViewBag.Keyword != null ? "Tìm kiếm: " + ViewBag.Keyword : "Tất cả sản phẩm");
 
     // Lấy danh sách danh mục gốc để hiển thị
     var allProductCats = Antigravity.ECommerce.Services.SCategory.GetAll().Where(x => x.CategoryType == 1 || x.CategoryType == null).ToList();

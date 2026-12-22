@@ -76,6 +76,13 @@ public class HomeController : Controller
         var brandIntro = Antigravity.ECommerce.Services.SCache.GetOrSet("Home_BrandIntro", () =>
             Antigravity.ECommerce.Services.SAdvertising.GetByPosition("Home_BrandIntro")?.FirstOrDefault(), 60);
 
+        // Thiết lập SEO Meta Tags cho Trang chủ (ưu tiên MetaDescription, fallback SiteDescription)
+        var siteSettings = Antigravity.ECommerce.Services.SSetting.GetViewModel();
+        if (!string.IsNullOrWhiteSpace(siteSettings.SiteTitle)) ViewData["Title"] = siteSettings.SiteTitle;
+        var homeDescription = !string.IsNullOrWhiteSpace(siteSettings.MetaDescription) ? siteSettings.MetaDescription : siteSettings.SiteDescription;
+        if (!string.IsNullOrWhiteSpace(homeDescription)) ViewData["Description"] = homeDescription;
+        if (!string.IsNullOrWhiteSpace(siteSettings.SeoKeywords)) ViewData["Keywords"] = siteSettings.SeoKeywords;
+
         // Truyền tất cả dữ liệu ra View
         ViewBag.HotProducts = hotProducts;
         ViewBag.Banners = banners;

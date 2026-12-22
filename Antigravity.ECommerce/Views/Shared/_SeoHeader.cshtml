@@ -1,10 +1,26 @@
 @using Antigravity.ECommerce.Services
 @{
     var settings = SSetting.GetViewModel();
-    var title = ViewData["Title"] ?? settings.SiteTitle;
-    var description = ViewData["Description"] ?? settings.MetaDescription ?? settings.SiteDescription;
-    var keywords = ViewData["Keywords"] ?? settings.SeoKeywords;
-    var image = ViewData["Image"] ?? (Context.Request.Scheme + "://" + Context.Request.Host + settings.Logo);
+
+    string FirstNonEmpty(params object?[] values)
+    {
+        foreach (var v in values)
+        {
+            var s = v?.ToString()?.Trim();
+            if (!string.IsNullOrEmpty(s)) return s;
+        }
+        return string.Empty;
+    }
+
+    var title = FirstNonEmpty(ViewData["Title"], settings.SiteTitle);
+    var description = FirstNonEmpty(ViewData["Description"], settings.MetaDescription, settings.SiteDescription);
+    var keywords = FirstNonEmpty(ViewData["Keywords"], settings.SeoKeywords);
+    var rawImage = FirstNonEmpty(ViewData["Image"], settings.Logo);
+    var image = !string.IsNullOrEmpty(rawImage)
+        ? (rawImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || rawImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            ? rawImage
+            : $"{Context.Request.Scheme}://{Context.Request.Host}{(rawImage.StartsWith("/") ? rawImage : "/" + rawImage)}")
+        : string.Empty;
     var canonical = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.Path}";
 }
 
@@ -20,7 +36,10 @@
 <title>@title</title>
 <meta name="title" content="@title">
 <meta name="description" content="@description">
-<meta name="keywords" content="@keywords">
+@if (!string.IsNullOrEmpty(keywords))
+{
+    <meta name="keywords" content="@keywords">
+}
 
 <!-- Canonical Tag -->
 <link rel="canonical" href="@canonical" />
@@ -30,14 +49,20 @@
 <meta property="og:url" content="@canonical">
 <meta property="og:title" content="@title">
 <meta property="og:description" content="@description">
-<meta property="og:image" content="@image">
+@if (!string.IsNullOrEmpty(image))
+{
+    <meta property="og:image" content="@image">
+}
 
 <!-- Twitter -->
 <meta property="twitter:card" content="summary_large_image">
 <meta property="twitter:url" content="@canonical">
 <meta property="twitter:title" content="@title">
 <meta property="twitter:description" content="@description">
-<meta property="twitter:image" content="@image">
+@if (!string.IsNullOrEmpty(image))
+{
+    <meta property="twitter:image" content="@image">
+}
 
 <!-- Google Analytics (GA4) -->
 @if (!string.IsNullOrEmpty(settings.GoogleAnalyticsId))

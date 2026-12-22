@@ -704,6 +704,9 @@ Hãy trả lời bằng tiếng Việt. Sau khi in ra 3 thẻ bắt buộc ở t
 
                 if (result > 0)
                 {
+                    // Xóa cache để giao diện frontend cập nhật thẻ SEO mới ngay lập tức
+                    SCache.ClearAll();
+
                     FAdminLog.Insert(new AdminLog {
                         Username = updateBy,
                         Action = "Update",

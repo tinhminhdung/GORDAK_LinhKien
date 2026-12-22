@@ -2,7 +2,7 @@
 @using Antigravity.ECommerce.Services
 @{
     Layout = "~/Views/Shared/_MainLayout.cshtml";
-    ViewData["Title"] = Model.AlbumName;
+    ViewData["Title"] = !string.IsNullOrWhiteSpace(Model.SeoTitle) ? Model.SeoTitle : Model.AlbumName;
     var related = ViewBag.Related as List<Antigravity.ECommerce.Models.Gallery>;
     if (!string.IsNullOrEmpty(Model.CoverImage)) { ViewData["Image"] = Model.CoverImage; }
     

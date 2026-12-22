@@ -9,10 +9,6 @@
     var news = ViewBag.News as List<News> ?? new List<News>();
 }
 
-<script type="application/ld+json">
-{ "@@context":"https://schema.org","@@type":"WebSite","name":"@(Antigravity.ECommerce.Services.SSetting.GetValue("SiteTitle"))","url":"@(Context.Request.Scheme+"://"+Context.Request.Host)","potentialAction":{"@@type":"SearchAction","target":"@(Context.Request.Scheme+"://"+Context.Request.Host)/Product/Search?q={search_term_string}","query-input":"required name=search_term_string"}}
-</script>
-
 <h1 class="visually-hidden">@(Antigravity.ECommerce.Services.SSetting.GetValue("SiteTitle"))</h1>
 
 <!-- ======== HERO SLIDER ======== -->

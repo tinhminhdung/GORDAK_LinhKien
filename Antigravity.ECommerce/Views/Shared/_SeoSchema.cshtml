@@ -1,4 +1,10 @@
 ﻿@using Antigravity.ECommerce.Models
+@using Antigravity.ECommerce.Services
+@using System.Globalization
+@using System.Text.Encodings.Web
+@using System.Text.Json
+@using System.Text.RegularExpressions
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     var product = ViewData["SchemaProduct"] as Product;
     var news = ViewData["SchemaNews"] as News;
@@ -6,128 +12,262 @@
     var reviewStats = ViewData["SchemaReviewStats"] as ReviewStatsModel;
 
     string baseUrl = $"{Context.Request.Scheme}://{Context.Request.Host}";
+
+    var jsonOptions = new JsonSerializerOptions
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        WriteIndented = true
+    };
+
+    string ToSafeJsonLd(object data)
+    {
+        return JsonSerializer.Serialize(data, jsonOptions).Replace("</", "<\\/");
+    }
+
+    string NormalizeUrl(string? url, string fallback = "")
+    {
+        var candidate = !string.IsNullOrWhiteSpace(url) ? url.Trim() : fallback;
+        if (string.IsNullOrEmpty(candidate)) return string.Empty;
+        if (candidate.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return candidate;
+        return baseUrl + (candidate.StartsWith("/") ? candidate : "/" + candidate);
+    }
+
+    string StripHtml(string? html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+        return Regex.Replace(html, "<[^>]*>", " ").Trim();
+    }
+
+    string FormatIsoVn(DateTime dt)
+    {
+        if (dt == DateTime.MinValue)
+            return new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.FromHours(7)).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+
+        if (dt.Kind == DateTimeKind.Utc || dt.Kind == DateTimeKind.Local)
+            return new DateTimeOffset(dt).ToOffset(TimeSpan.FromHours(7)).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+
+        return new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Unspecified), TimeSpan.FromHours(7))
+            .ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+    }
+
+    // Cấu hình SEO đồng bộ qua appsettings.json -> SeoSettings
+    var brandName = Configuration["SeoSettings:BrandName"];
+    if (string.IsNullOrWhiteSpace(brandName)) brandName = "Gordak";
+
+    var shippingRate = decimal.TryParse(Configuration["SeoSettings:Shipping:RateValue"], NumberStyles.Any, CultureInfo.InvariantCulture, out var sr) ? sr : 0m;
+    var shippingCurrency = string.IsNullOrWhiteSpace(Configuration["SeoSettings:Shipping:Currency"]) ? "VND" : Configuration["SeoSettings:Shipping:Currency"]!;
+    var shippingCountry = string.IsNullOrWhiteSpace(Configuration["SeoSettings:Shipping:Country"]) ? "VN" : Configuration["SeoSettings:Shipping:Country"]!;
+    var handlingMinDays = int.TryParse(Configuration["SeoSettings:Shipping:HandlingMinDays"], out var hMin) ? hMin : 0;
+    var handlingMaxDays = int.TryParse(Configuration["SeoSettings:Shipping:HandlingMaxDays"], out var hMax) ? hMax : 1;
+    var transitMinDays = int.TryParse(Configuration["SeoSettings:Shipping:TransitMinDays"], out var tMin) ? tMin : 1;
+    var transitMaxDays = int.TryParse(Configuration["SeoSettings:Shipping:TransitMaxDays"], out var tMax) ? tMax : 5;
+
+    var returnCountry = string.IsNullOrWhiteSpace(Configuration["SeoSettings:ReturnPolicy:Country"]) ? "VN" : Configuration["SeoSettings:ReturnPolicy:Country"]!;
+    var returnCategory = string.IsNullOrWhiteSpace(Configuration["SeoSettings:ReturnPolicy:ReturnPolicyCategory"]) ? "https://schema.org/MerchantReturnFiniteReturnWindow" : Configuration["SeoSettings:ReturnPolicy:ReturnPolicyCategory"]!;
+    var returnDays = int.TryParse(Configuration["SeoSettings:ReturnPolicy:MerchantReturnDays"], out var rDays) ? rDays : 7;
+    var returnMethod = string.IsNullOrWhiteSpace(Configuration["SeoSettings:ReturnPolicy:ReturnMethod"]) ? "https://schema.org/ReturnByMail" : Configuration["SeoSettings:ReturnPolicy:ReturnMethod"]!;
+    var returnFees = string.IsNullOrWhiteSpace(Configuration["SeoSettings:ReturnPolicy:ReturnFees"]) ? "https://schema.org/FreeReturn" : Configuration["SeoSettings:ReturnPolicy:ReturnFees"]!;
 }
 
-@if (breadcrumbs != null)
+@if (breadcrumbs != null && breadcrumbs.Count > 0)
 {
-    <script type="application/ld+json">
+    var breadcrumbSchema = new Dictionary<string, object?>
     {
-      "@@context": "https://schema.org",
-      "@@type": "BreadcrumbList",
-      "itemListElement": [
-        @for (int i = 0; i < breadcrumbs.Count; i++)
+        ["@context"] = "https://schema.org",
+        ["@type"] = "BreadcrumbList",
+        ["itemListElement"] = breadcrumbs.Select((item, idx) => new Dictionary<string, object?>
         {
-            var item = breadcrumbs[i];
-            <text>{
-              "@@type": "ListItem",
-              "position": @(i + 1),
-              "name": "@item.Name",
-              "item": "@(item.Url.StartsWith("http") ? item.Url : baseUrl + item.Url)"
-            }</text>
-            if (i < breadcrumbs.Count - 1) { <text>,</text> }
-        }
-      ]
-    }
+            ["@type"] = "ListItem",
+            ["position"] = idx + 1,
+            ["name"] = item.Name ?? string.Empty,
+            ["item"] = NormalizeUrl(item.Url)
+        }).ToList()
+    };
+    <script type="application/ld+json">
+    @Html.Raw(ToSafeJsonLd(breadcrumbSchema))
     </script>
 }
 
 @if (product != null)
 {
-    var ratingVal = reviewStats != null && reviewStats.TotalReviews > 0 ? reviewStats.AverageRating : 5m;
-    var reviewCount = reviewStats != null && reviewStats.TotalReviews > 0 ? reviewStats.TotalReviews : 1;
-    <script type="application/ld+json">
+    var productImage = NormalizeUrl(product.MainImage, "/assets/images/no-image.png");
+    var productDesc = StripHtml(!string.IsNullOrWhiteSpace(product.SeoDescription) ? product.SeoDescription : product.ShortDescription);
+    if (string.IsNullOrWhiteSpace(productDesc)) productDesc = product.Name ?? string.Empty;
+
+    var isAvailable = product.Status == 1 || product.Stock > 0;
+    var availability = isAvailable ? "https://schema.org/InStock" : "https://schema.org/OutOfStock";
+
+    var offer = new Dictionary<string, object?>
     {
-        "@@context": "https://schema.org",
-        "@@type": "Product",
-        "name": "@product.Name",
-        "image": ["@(string.IsNullOrEmpty(product.MainImage) ? baseUrl + "/assets/images/no-image.png" : (product.MainImage.StartsWith("http") ? product.MainImage : baseUrl + product.MainImage))"],
-        "description": "@(product.SeoDescription ?? product.ShortDescription ?? "")",
-        "sku": "@(product.SKU ?? product.ProductId.ToString())",
-        "brand": { "@@type": "Brand", "name": "@(Antigravity.ECommerce.Services.SSetting.GetViewModel().SiteTitle)" },
-        "offers": {
-            "@@type": "Offer",
-            "url": "@(baseUrl + Context.Request.Path)",
-            "priceCurrency": "VND",
-            "price": "@product.Price",
-            "availability": "@(product.Stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock")"
+        ["@type"] = "Offer",
+        ["url"] = baseUrl + Context.Request.Path,
+        ["priceCurrency"] = shippingCurrency,
+        ["price"] = product.Price > 0 ? product.Price : 0m,
+        ["availability"] = availability,
+        ["shippingDetails"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "OfferShippingDetails",
+            ["shippingRate"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "MonetaryAmount",
+                ["value"] = shippingRate,
+                ["currency"] = shippingCurrency
+            },
+            ["shippingDestination"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "DefinedRegion",
+                ["addressCountry"] = shippingCountry
+            },
+            ["deliveryTime"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "ShippingDeliveryTime",
+                ["handlingTime"] = new Dictionary<string, object?>
+                {
+                    ["@type"] = "QuantitativeValue",
+                    ["minValue"] = handlingMinDays,
+                    ["maxValue"] = handlingMaxDays,
+                    ["unitCode"] = "DAY"
+                },
+                ["transitTime"] = new Dictionary<string, object?>
+                {
+                    ["@type"] = "QuantitativeValue",
+                    ["minValue"] = transitMinDays,
+                    ["maxValue"] = transitMaxDays,
+                    ["unitCode"] = "DAY"
+                }
+            }
         },
-        "aggregateRating": {
-            "@@type": "AggregateRating",
-            "ratingValue": "@ratingVal.ToString("0.1")",
-            "reviewCount": "@reviewCount"
+        ["hasMerchantReturnPolicy"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "MerchantReturnPolicy",
+            ["applicableCountry"] = returnCountry,
+            ["returnPolicyCategory"] = returnCategory,
+            ["merchantReturnDays"] = returnDays,
+            ["returnMethod"] = returnMethod,
+            ["returnFees"] = returnFees
         }
+    };
+
+    var productSchema = new Dictionary<string, object?>
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = "Product",
+        ["name"] = product.Name ?? string.Empty,
+        ["image"] = new[] { productImage },
+        ["description"] = productDesc,
+        ["sku"] = !string.IsNullOrWhiteSpace(product.SKU) ? product.SKU : product.ProductId.ToString(CultureInfo.InvariantCulture),
+        ["brand"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "Brand",
+            ["name"] = brandName
+        },
+        ["offers"] = offer
+    };
+
+    // Chỉ xuất aggregateRating khi có đánh giá thật hợp lệ thang 1-5
+    if (reviewStats != null && reviewStats.TotalReviews > 0 && reviewStats.AverageRating >= 1m && reviewStats.AverageRating <= 5m)
+    {
+        productSchema["aggregateRating"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "AggregateRating",
+            ["ratingValue"] = reviewStats.AverageRating.ToString("0.0", CultureInfo.InvariantCulture),
+            ["reviewCount"] = reviewStats.TotalReviews,
+            ["bestRating"] = "5",
+            ["worstRating"] = "1"
+        };
     }
+
+    <script type="application/ld+json">
+    @Html.Raw(ToSafeJsonLd(productSchema))
     </script>
 }
 
 @if (news != null)
 {
-    <script type="application/ld+json">
+    var newsImage = NormalizeUrl(news.Image);
+    var newsSchema = new Dictionary<string, object?>
     {
-        "@@context": "https://schema.org",
-        "@@type": "NewsArticle",
-        "headline": "@news.Title",
-        "image": ["@(string.IsNullOrEmpty(news.Image) ? "" : (news.Image.StartsWith("http") ? news.Image : baseUrl + news.Image))"],
-        "datePublished": "@news.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ssK")",
-        "author": [{ "@@type": "Person", "name": "Admin" }]
+        ["@context"] = "https://schema.org",
+        ["@type"] = "NewsArticle",
+        ["headline"] = news.Title ?? string.Empty,
+        ["datePublished"] = FormatIsoVn(news.CreatedAt),
+        ["author"] = new[]
+        {
+            new Dictionary<string, object?>
+            {
+                ["@type"] = "Organization",
+                ["name"] = brandName
+            }
+        }
+    };
+    if (!string.IsNullOrEmpty(newsImage))
+    {
+        newsSchema["image"] = new[] { newsImage };
     }
+    <script type="application/ld+json">
+    @Html.Raw(ToSafeJsonLd(newsSchema))
     </script>
 }
 
 @if (ViewData["SchemaFAQs"] is List<FAQ> faqs && faqs.Any())
 {
-    <script type="application/ld+json">
+    var faqSchema = new Dictionary<string, object?>
     {
-      "@@context": "https://schema.org",
-      "@@type": "FAQPage",
-      "mainEntity": [
-        @for (int i = 0; i < faqs.Count; i++)
+        ["@context"] = "https://schema.org",
+        ["@type"] = "FAQPage",
+        ["mainEntity"] = faqs.Select(f => new Dictionary<string, object?>
         {
-            var f = faqs[i];
-            <text>{
-              "@@type": "Question",
-              "name": "@f.Question",
-              "acceptedAnswer": {
-                "@@type": "Answer",
-                "text": "@Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(f.Answer?.Replace("<[^>]*>", "") ?? ""))"
-              }
-            }</text>
-            if (i < faqs.Count - 1) { <text>,</text> }
-        }
-      ]
-    }
+            ["@type"] = "Question",
+            ["name"] = f.Question ?? string.Empty,
+            ["acceptedAnswer"] = new Dictionary<string, object?>
+            {
+                ["@type"] = "Answer",
+                ["text"] = StripHtml(f.Answer)
+            }
+        }).ToList()
+    };
+    <script type="application/ld+json">
+    @Html.Raw(ToSafeJsonLd(faqSchema))
     </script>
 }
 
-@if (ViewData["SchemaVideo"] is Video vid)
+@if (ViewData["SchemaVideo"] is Video vid && !string.IsNullOrWhiteSpace(vid.YoutubeId))
 {
-    <script type="application/ld+json">
+    var videoSchema = new Dictionary<string, object?>
     {
-      "@@context": "https://schema.org",
-      "@@type": "VideoObject",
-      "name": "@vid.Title",
-      "description": "@vid.Title",
-      "thumbnailUrl": ["@vid.ThumbnailUrl"],
-      "uploadDate": "@vid.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ssK")",
-      "embedUrl": "https://www.youtube.com/embed/@vid.YoutubeId"
-    }
+        ["@context"] = "https://schema.org",
+        ["@type"] = "VideoObject",
+        ["name"] = vid.Title ?? string.Empty,
+        ["description"] = !string.IsNullOrWhiteSpace(vid.SeoDescription) ? StripHtml(vid.SeoDescription) : (vid.Title ?? string.Empty),
+        ["thumbnailUrl"] = new[] { NormalizeUrl(vid.ThumbnailUrl, $"https://img.youtube.com/vi/{vid.YoutubeId}/maxresdefault.jpg") },
+        ["uploadDate"] = FormatIsoVn(vid.CreatedAt),
+        ["embedUrl"] = $"https://www.youtube.com/embed/{vid.YoutubeId.Trim()}"
+    };
+    <script type="application/ld+json">
+    @Html.Raw(ToSafeJsonLd(videoSchema))
     </script>
 }
 
 @if (Context.Request.Path == "/")
 {
-    <script type="application/ld+json">
+    var siteTitle = SSetting.GetViewModel().SiteTitle;
+    if (string.IsNullOrWhiteSpace(siteTitle)) siteTitle = brandName;
+    var websiteSchema = new Dictionary<string, object?>
     {
-      "@@context": "https://schema.org",
-      "@@type": "WebSite",
-      "name": "@(Antigravity.ECommerce.Services.SSetting.GetViewModel().SiteTitle)",
-      "url": "@baseUrl",
-      "potentialAction": {
-        "@@type": "SearchAction",
-        "target": "@(baseUrl)/Product/Search?q={search_term_string}",
-        "query-input": "required name=search_term_string"
-      }
-    }
+        ["@context"] = "https://schema.org",
+        ["@type"] = "WebSite",
+        ["name"] = siteTitle,
+        ["url"] = baseUrl,
+        ["potentialAction"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "SearchAction",
+            ["target"] = $"{baseUrl}/Product/Search?q={{search_term_string}}",
+            ["query-input"] = "required name=search_term_string"
+        }
+    };
+    <script type="application/ld+json">
+    @Html.Raw(ToSafeJsonLd(websiteSchema))
     </script>
 }
-

@@ -1,7 +1,7 @@
 ﻿@model Antigravity.ECommerce.Models.Video
 @{
     Layout = "~/Views/Shared/_MainLayout.cshtml";
-    ViewData["Title"] = Model.Title;
+    ViewData["Title"] = !string.IsNullOrWhiteSpace(Model.SeoTitle) ? Model.SeoTitle : Model.Title;
     var related = ViewBag.Related as List<Antigravity.ECommerce.Models.Video> ?? new List<Antigravity.ECommerce.Models.Video>();
     var categories = ViewBag.Categories as List<Antigravity.ECommerce.Models.Category> ?? new List<Antigravity.ECommerce.Models.Category>();
     var hotVideos = ViewBag.HotVideos as List<Antigravity.ECommerce.Models.Video> ?? new List<Antigravity.ECommerce.Models.Video>();
