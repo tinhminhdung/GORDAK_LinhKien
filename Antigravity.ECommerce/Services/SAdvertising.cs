@@ -34,6 +34,15 @@ namespace Antigravity.ECommerce.Services
                       .OrderBy(x => x.SortOrder).ToList();
         }
 
+        private static void ClearBannerCache()
+        {
+            SCache.Remove("Advertising_All");
+            SCache.Remove("Home_SlideBanners");
+            SCache.Remove("Home_TopBanners");
+            SCache.Remove("Home_MiddleBanners");
+            SCache.Remove("Home_PopupBanners");
+        }
+
         public static int Insert(Advertising obj)
         {
             var prm = new SqlParameter[] {
@@ -52,7 +61,7 @@ namespace Antigravity.ECommerce.Services
             };
             var result = BaseConnectionSql.ExecuteScalar("SP_Advertisings_Insert", prm);
             int id = result != null ? Convert.ToInt32(result) : 0;
-            if (id > 0) SCache.Remove("Advertising_All");
+            if (id > 0) ClearBannerCache();
             return id;
         }
 
@@ -60,7 +69,7 @@ namespace Antigravity.ECommerce.Services
         {
             var prm = GetParameters(obj);
             var result = BaseConnectionSql.ExecuteNonQuery("SP_Advertisings_Update", prm);
-            if (result > 0) SCache.Remove("Advertising_All");
+            if (result > 0) ClearBannerCache();
             return result;
         }
 
@@ -68,7 +77,7 @@ namespace Antigravity.ECommerce.Services
         {
             var prm = new SqlParameter[] { new SqlParameter("@Id", id) };
             var result = BaseConnectionSql.ExecuteNonQuery("SP_Advertisings_Delete", prm);
-            if (result > 0) SCache.Remove("Advertising_All");
+            if (result > 0) ClearBannerCache();
             return result;
         }
 
