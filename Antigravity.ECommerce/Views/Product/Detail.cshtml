@@ -135,9 +135,37 @@
 							</tr>
 							<tr>
 								<td class="pd2-meta-label">Tình trạng:</td>
-								@if (Model.Stock > 0)
+								@{
+									string? uiConditionName = Model.ConditionId > 0
+										? (Antigravity.ECommerce.Services.SProductOption.GetAll()?.FirstOrDefault(x => x.Id == Model.ConditionId.Value)?.Name
+										   ?? Antigravity.ECommerce.Services.SProductOption.GetById(Model.ConditionId.Value)?.Name)
+										: null;
+									string uiConditionKey = string.Empty;
+									if (!string.IsNullOrWhiteSpace(uiConditionName))
+									{
+										var nrm = uiConditionName.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+										var sbUi = new System.Text.StringBuilder(nrm.Length);
+										foreach (var ch in nrm)
+										{
+											if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark)
+												sbUi.Append(ch == 'đ' ? 'd' : ch);
+										}
+										uiConditionKey = sbUi.ToString().Normalize(System.Text.NormalizationForm.FormC);
+									}
+									bool isDiscontinuedUi = uiConditionKey.Contains("ngung ban") || uiConditionKey.Contains("ngung kinh doanh") || uiConditionKey.Contains("discontinued");
+									bool isPreOrderUi = uiConditionKey.Contains("hang dat") || uiConditionKey.Contains("dat hang") || uiConditionKey.Contains("dat theo") || uiConditionKey.Contains("dat truoc") || uiConditionKey.Contains("preorder") || uiConditionKey.Contains("pre-order");
+								}
+								@if (isDiscontinuedUi)
 								{
-									<td class="pd2-status-green" style="color: #15a34a; font-weight: 600;">@(Model.ConditionId > 0 ? (Antigravity.ECommerce.Services.SProductOption.GetById(Model.ConditionId.Value)?.Name ?? "Còn hàng") : "Còn hàng")</td>
+									<td class="text-danger" style="color: #e30000; font-weight: 600;">@(uiConditionName ?? "Ngừng bán")</td>
+								}
+								else if (isPreOrderUi)
+								{
+									<td style="color: #f39c12; font-weight: 600;">@(uiConditionName ?? "Hàng đặt theo yêu cầu")</td>
+								}
+								else if (Model.Stock > 0)
+								{
+									<td class="pd2-status-green" style="color: #15a34a; font-weight: 600;">@(uiConditionName ?? "Còn hàng")</td>
 								}
 								else if (Model.ExpectedDate.HasValue && Model.ExpectedDate.Value.Date >= DateTime.Today)
 								{

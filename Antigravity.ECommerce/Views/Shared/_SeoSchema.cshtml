@@ -1,4 +1,4 @@
-﻿@using Antigravity.ECommerce.Models
+@using Antigravity.ECommerce.Models
 @using Antigravity.ECommerce.Services
 @using System.Globalization
 @using System.Text.Encodings.Web
@@ -96,8 +96,47 @@
     var productDesc = StripHtml(!string.IsNullOrWhiteSpace(product.SeoDescription) ? product.SeoDescription : product.ShortDescription);
     if (string.IsNullOrWhiteSpace(productDesc)) productDesc = product.Name ?? string.Empty;
 
-    var isAvailable = product.Status == 1 || product.Stock > 0;
-    var availability = isAvailable ? "https://schema.org/InStock" : "https://schema.org/OutOfStock";
+    // #3: Rule 2 phần theo đúng chuẩn linhkienchatluong.vn:
+    // - Hàng ngừng bán / Hàng đặt (theo Tình trạng ConditionId): KHÔNG ăn theo tồn thực tế -> Discontinued / PreOrder
+    // - Hàng có sẵn (và các trường hợp còn lại): ăn theo tồn thực tế (Stock > 0 -> InStock, ngược lại -> OutOfStock)
+    string? conditionName = null;
+    if (product.ConditionId.HasValue && product.ConditionId.Value > 0)
+    {
+        var allOpts = SProductOption.GetAll();
+        conditionName = allOpts?.FirstOrDefault(x => x.Id == product.ConditionId.Value)?.Name
+                        ?? SProductOption.GetById(product.ConditionId.Value)?.Name;
+    }
+
+    string conditionKey = string.Empty;
+    if (!string.IsNullOrWhiteSpace(conditionName))
+    {
+        var norm = conditionName.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        var sbCond = new System.Text.StringBuilder(norm.Length);
+        foreach (var ch in norm)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                sbCond.Append(ch == 'đ' ? 'd' : ch);
+        }
+        conditionKey = sbCond.ToString().Normalize(System.Text.NormalizationForm.FormC);
+    }
+
+    string availability;
+    if (conditionKey.Contains("ngung ban") || conditionKey.Contains("ngung kinh doanh") || conditionKey.Contains("discontinued"))
+    {
+        availability = "https://schema.org/Discontinued";
+    }
+    else if (conditionKey.Contains("hang dat") || conditionKey.Contains("dat hang") || conditionKey.Contains("dat theo") || conditionKey.Contains("dat truoc") || conditionKey.Contains("preorder") || conditionKey.Contains("pre-order"))
+    {
+        availability = "https://schema.org/PreOrder";
+    }
+    else if (product.Stock > 0)
+    {
+        availability = "https://schema.org/InStock";
+    }
+    else
+    {
+        availability = "https://schema.org/OutOfStock";
+    }
 
     var offer = new Dictionary<string, object?>
     {
