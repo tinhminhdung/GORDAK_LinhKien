@@ -16,16 +16,23 @@
     var title = FirstNonEmpty(ViewData["Title"], settings.SiteTitle);
     var description = FirstNonEmpty(ViewData["Description"], settings.MetaDescription, settings.SiteDescription);
     var keywords = FirstNonEmpty(ViewData["Keywords"], settings.SeoKeywords);
-    // Ưu tiên ảnh chia sẻ Zalo/Facebook: ViewData["Image"] -> Setting "OgImage" -> appsettings SeoSettings:DefaultOgImage -> Logo
+    // Ưu tiên ảnh chia sẻ Zalo/Facebook/Telegram/Twitter:
+    // ViewData["Image"] -> Setting "OgImage" -> appsettings DefaultOgImage -> tự động tạo /og-image.png chuẩn 1200x630 từ Logo
     var settingOgImage = SSetting.GetValue("OgImage");
     var configOgImage = Configuration["SeoSettings:DefaultOgImage"];
-    var rawImage = FirstNonEmpty(ViewData["Image"], settingOgImage, configOgImage, settings.Logo);
-    bool isCustomDefaultOg = string.IsNullOrWhiteSpace(ViewData["Image"]?.ToString()) && (!string.IsNullOrWhiteSpace(settingOgImage) || !string.IsNullOrWhiteSpace(configOgImage));
-    var image = !string.IsNullOrEmpty(rawImage)
-        ? (rawImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || rawImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-            ? rawImage
-            : $"{Context.Request.Scheme}://{Context.Request.Host}{(rawImage.StartsWith("/") ? rawImage : "/" + rawImage)}")
-        : string.Empty;
+    var customDefaultOg = FirstNonEmpty(settingOgImage, configOgImage);
+    var viewImg = FirstNonEmpty(ViewData["Image"]);
+    bool useAutoOgPng = string.IsNullOrEmpty(viewImg) && !string.IsNullOrEmpty(FirstNonEmpty(customDefaultOg, settings.Logo));
+    var rawImage = !string.IsNullOrEmpty(viewImg) ? viewImg : (!string.IsNullOrEmpty(customDefaultOg) ? customDefaultOg : settings.Logo);
+    string logoVer = unchecked((uint)(rawImage ?? string.Empty).GetHashCode()).ToString();
+    var image = useAutoOgPng
+        ? $"{Context.Request.Scheme}://{Context.Request.Host}/og-image.png?v={logoVer}"
+        : (!string.IsNullOrEmpty(rawImage)
+            ? (rawImage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || rawImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? rawImage
+                : $"{Context.Request.Scheme}://{Context.Request.Host}{(rawImage.StartsWith("/") ? rawImage : "/" + rawImage)}")
+            : string.Empty);
+    bool isCustomDefaultOg = useAutoOgPng;
     var canonical = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.Path}";
 }
 

@@ -170,8 +170,75 @@ public class HomeController : Controller
     public IActionResult ClearCache()
     {
         Antigravity.ECommerce.Services.SCache.Remove("Advertising_All");
+        Antigravity.ECommerce.Services.SCache.Remove("Home_SlideBanners");
+        Antigravity.ECommerce.Services.SCache.Remove("Home_TopBanners");
+        Antigravity.ECommerce.Services.SCache.Remove("Home_MiddleBanners");
+        Antigravity.ECommerce.Services.SCache.Remove("Home_PopupBanners");
         Antigravity.ECommerce.Services.SCache.Remove("About_Cert");
         return Content("OK");
+    }
+
+    /// <summary>
+    /// Tự động tạo ảnh chia sẻ mạng xã hội (Zalo, Facebook, Telegram, Twitter) chuẩn 1200x630
+    /// bằng cách căn giữa Logo (hoặc OgImage/DefaultOgImage) trên nền trắng có lề an toàn.
+    /// </summary>
+    [HttpGet("/og-image.png")]
+    [ResponseCache(Duration = 3600)]
+    public IActionResult OgImage()
+    {
+        var env = HttpContext.RequestServices.GetService(typeof(Microsoft.AspNetCore.Hosting.IWebHostEnvironment)) as Microsoft.AspNetCore.Hosting.IWebHostEnvironment;
+        var cfg = HttpContext.RequestServices.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration)) as Microsoft.Extensions.Configuration.IConfiguration;
+        var settings = Antigravity.ECommerce.Services.SSetting.GetViewModel();
+
+        string? rawPath = Antigravity.ECommerce.Services.SSetting.GetValue("OgImage");
+        if (string.IsNullOrWhiteSpace(rawPath)) rawPath = cfg?["SeoSettings:DefaultOgImage"];
+        if (string.IsNullOrWhiteSpace(rawPath)) rawPath = settings.Logo;
+
+        if (string.IsNullOrWhiteSpace(rawPath)) return NotFound();
+        if (rawPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || rawPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return Redirect(rawPath);
+
+        string webRoot = env?.WebRootPath ?? string.Empty;
+        string relPath = rawPath.TrimStart('~', '/').Replace('/', System.IO.Path.DirectorySeparatorChar);
+        string fullPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(webRoot, relPath));
+        string webRootFull = System.IO.Path.GetFullPath(webRoot);
+        if (!fullPath.StartsWith(webRootFull, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fullPath))
+            return NotFound();
+
+        var lastWrite = System.IO.File.GetLastWriteTimeUtc(fullPath).Ticks;
+        string cacheKey = $"OgImage_1200x630_{relPath}_{lastWrite}";
+
+        byte[]? pngBytes = Antigravity.ECommerce.Services.SCache.GetOrSet<byte[]>(cacheKey, () =>
+        {
+            using var src = SkiaSharp.SKBitmap.Decode(fullPath);
+            if (src == null || src.Width <= 0 || src.Height <= 0) return Array.Empty<byte>();
+
+            const int canvasW = 1200;
+            const int canvasH = 630;
+            const float maxLogoW = 960f;
+            const float maxLogoH = 420f;
+
+            float scale = Math.Min(maxLogoW / src.Width, maxLogoH / src.Height);
+            float drawW = src.Width * scale;
+            float drawH = src.Height * scale;
+            float left = (canvasW - drawW) / 2f;
+            float top = (canvasH - drawH) / 2f;
+
+            var info = new SkiaSharp.SKImageInfo(canvasW, canvasH, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul);
+            using var surface = SkiaSharp.SKSurface.Create(info);
+            var canvas = surface.Canvas;
+            canvas.Clear(SkiaSharp.SKColors.White);
+
+            using var paint = new SkiaSharp.SKPaint { IsAntialias = true, FilterQuality = SkiaSharp.SKFilterQuality.High };
+            canvas.DrawBitmap(src, new SkiaSharp.SKRect(left, top, left + drawW, top + drawH), paint);
+
+            using var image = surface.Snapshot();
+            using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 95);
+            return data.ToArray();
+        }, 1440);
+
+        if (pngBytes == null || pngBytes.Length == 0) return NotFound();
+        return File(pngBytes, "image/png");
     }
     #endregion
 
